@@ -67,6 +67,12 @@ class ExamSchedulingService
                 (string) $validated['name']
             );
 
+            $duplicateName = Exam::where('course_offering_id', $courseOffering->id)->where('status', '!=', 'CANCELLED')
+                ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $validated['name']))])->exists();
+            if ($duplicateName) {
+                throw ValidationException::withMessages(['name' => 'Ya existe un examen con este nombre en esta materia.']);
+            }
+
             $exam = Exam::create([
                 'course_offering_id' => $courseOffering->id,
                 'room_id' => $primaryRoomId,

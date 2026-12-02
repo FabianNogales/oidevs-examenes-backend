@@ -121,6 +121,8 @@ class LegacyDemoCleanup
 
         return app(AcademicTermIntegrity::class)->transaction(function () use ($expectedPlanHash, $backupHash) {
             DB::select('SELECT pg_advisory_xact_lock(240028, 1)');
+            // Core tables reject DELETE; this audited, backup-verified cleanup is the only opt-in.
+            DB::statement("SET LOCAL eida.allow_delete = 'on'");
             $tables = self::TABLES;
             foreach ($this->foreignKeys() as $fk) {
                 if (in_array($fk->parent_table, self::TABLES, true)) {

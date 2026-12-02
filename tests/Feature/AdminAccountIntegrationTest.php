@@ -72,6 +72,9 @@ class AdminAccountIntegrationTest extends TestCase
     {
         $fixture = $this->offeringFixture();
         $user = $fixture['user'];
+        // Only one administrator may exist: the fixture account keeps just its teacher role here.
+        DB::table('role_user')->where('user_id', $user->id)->where('role_id', Role::where('name', 'ADMINISTRADOR')->value('id'))
+            ->update(['status' => 'INACTIVE']);
         $user->forceFill(['active_session_id' => 'old-session'])->save();
         $token = $user->createToken('old-device')->plainTextToken;
         $roles = $user->roles()->count();
@@ -174,7 +177,8 @@ class AdminAccountIntegrationTest extends TestCase
         $this->assertSame('ACTIVE', $target->refresh()->status);
         $this->assertSame('preserved', $target->active_session_id);
         $this->assertSame(1, $target->tokens()->count());
-        $this->postJson('/api/v1/admin/users/'.$target->id.'/roles', ['role_id' => Role::where('name', 'ADMINISTRADOR')->value('id')])->assertStatus(500);
+        // A second administrator is rejected before any write happens.
+        $this->postJson('/api/v1/admin/users/'.$target->id.'/roles', ['role_id' => Role::where('name', 'ADMINISTRADOR')->value('id')])->assertConflict();
         $this->assertFalse($target->hasRole('ADMINISTRADOR'));
     }
 

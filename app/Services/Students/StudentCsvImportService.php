@@ -2,6 +2,7 @@
 
 namespace App\Services\Students;
 
+use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use App\Models\Student;
 use App\Models\Career;
@@ -315,6 +316,9 @@ private function validateExistingStudents(array $rows): array
 
         if (Student::where('identity_number', $data['identity_number'])->exists()) {
             $errors[$index][] = 'El CI ya existe en la base de datos.';
+        } elseif (DB::table('teachers')->where('identity_number', $data['identity_number'])->exists()
+            || User::where('staff_identity_number', $data['identity_number'])->exists()) {
+            $errors[$index][] = 'El CI ya está registrado para un docente o una cuenta de personal.';
         }
         if (User::whereRaw('LOWER(email) = ?', [$data['email']])->exists()) {
             $errors[$index][] = 'El email ya existe en la base de datos.';

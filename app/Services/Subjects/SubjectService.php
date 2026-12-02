@@ -2,6 +2,7 @@
 
 namespace App\Services\Subjects;
 
+use App\Services\Integrity\DependencyGuard;
 use App\Models\Subject;
 use App\Models\Career;
 use App\Services\Audit\AuditLogService;
@@ -81,6 +82,11 @@ class SubjectService
 
         return DB::transaction(function () use ($subject, $status, $request) {
             $subject = Subject::query()->lockForUpdate()->findOrFail($subject->id);
+            if ($status === 'INACTIVE' && $subject->status !== $status) {
+                app(DependencyGuard::class)->assertNone('la materia', [
+                    'ofertas de materia activas' => app(DependencyGuard::class)->activeOfferings('subject_id', $subject->id),
+                ]);
+            }
             if ($subject->status !== $status) {
                 $old = $this->snapshot($subject);
                 $subject->status = $status;

@@ -63,6 +63,13 @@ class AdminUserController extends Controller
         return new AdminUserResource($this->users->role($user, $role, false, $request));
     }
 
+    public function transferAdministration(Request $request, User $user)
+    {
+        $data = $request->validate(['password' => ['required', 'string', 'max:255']]);
+
+        return new AdminUserResource($this->users->transferAdministration($user, $data['password'], $request));
+    }
+
     public function history(Request $request, ?User $user = null)
     {
         $filters = $this->filters($request) + $request->validate([

@@ -2,6 +2,7 @@
 
 namespace App\Services\Rooms;
 
+use App\Services\Integrity\DependencyGuard;
 use App\Models\Room;
 use App\Models\User;
 use App\Services\Audit\AuditLogService;
@@ -107,6 +108,11 @@ class RoomService
                 return $room;
             }
 
+            if ($status === 'INACTIVE') {
+                app(DependencyGuard::class)->assertNone('el ambiente', [
+                    'exámenes programados' => app(DependencyGuard::class)->upcomingExamsInRoom($room->id, $until),
+                ]);
+            }
             $hasDeadline = $room->inactive_until !== null || $until !== null;
             $fields = $hasDeadline ? ['status', 'inactive_until'] : ['status'];
             $before = $room->only($fields);

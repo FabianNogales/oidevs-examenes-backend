@@ -92,6 +92,7 @@ class ExamUpdateTest extends TestCase
         $this->edit(['name' => 'Misma aula'])->assertOk();
         $this->version = $this->exam->fresh()->updated_at->toISOString();
         $other = $this->exam->replicate();
+        $other->name = 'Otro examen';
         $other->start_time = '11:15:00';
         $other->save();
         $this->edit(['start_time' => '09:45:00', 'duration_minutes' => 120])->assertUnprocessable()->assertJsonValidationErrors('room_id');

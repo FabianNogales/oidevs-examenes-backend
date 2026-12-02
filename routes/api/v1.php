@@ -153,6 +153,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'session.current', 'password
         Route::get('/users/{user}/roles', [AdminUserController::class, 'roles'])->whereNumber('user');
         Route::post('/users/{user}/roles', [AdminUserController::class, 'assign'])->whereNumber('user');
         Route::delete('/users/{user}/roles/{role}', [AdminUserController::class, 'revoke'])->whereNumber('user')->whereNumber('role');
+        Route::post('/users/{user}/transfer-administration', [AdminUserController::class, 'transferAdministration'])
+            ->whereNumber('user')->middleware('throttle:5,1');
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
         Route::get('/audit-logs/{auditLog}', [AuditLogController::class, 'show'])->whereNumber('auditLog');
     });

@@ -2,6 +2,7 @@
 
 namespace App\Services\AcademicTerms;
 
+use App\Services\Integrity\DependencyGuard;
 use App\Models\AcademicTerm;
 use Closure;
 use Carbon\CarbonImmutable;
@@ -120,6 +121,12 @@ class AcademicTermIntegrity
                 $this->reject(422, 'ACADEMIC_TERM_EXPIRED', 'No puedes activar un período vencido.', ['status' => ['El período ya finalizó.']]);
             }
             $this->assertNoOtherActive($id);
+        } elseif ($term->status === 'ACTIVE') {
+            $guard = app(DependencyGuard::class);
+            $guard->assertNone('el periodo', [
+                'exámenes programados' => $guard->upcomingExamsForOfferings(
+                    \Illuminate\Support\Facades\DB::table('course_offerings')->where('academic_term_id', $term->id)->select('id')),
+            ]);
         }
 
         return $term;

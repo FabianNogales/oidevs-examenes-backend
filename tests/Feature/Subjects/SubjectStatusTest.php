@@ -129,6 +129,10 @@ class SubjectStatusTest extends TestCase
         $enrollment = DB::table('enrollments')->insertGetId([
             'course_offering_id' => $offering, 'student_id' => $student, 'status' => 'ACTIVE', 'registered_by' => $this->admin->id,
         ]);
+        // An active offering blocks the deactivation; it must be closed first.
+        $this->patchJson($this->endpoint(), ['status' => 'INACTIVE'])->assertStatus(409)
+            ->assertJsonPath('code', 'HAS_ACTIVE_DEPENDENCIES');
+        DB::table('course_offerings')->where('id', $offering)->update(['status' => 'INACTIVE']);
         $before = [];
         foreach (['course_offerings' => $offering, 'exams' => $exam, 'enrollments' => $enrollment] as $table => $id) {
             $before[$table] = (array) DB::table($table)->find($id);

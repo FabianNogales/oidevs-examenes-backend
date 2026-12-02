@@ -5,6 +5,8 @@ namespace App\Http\Requests\Api\V1\Teachers;
 use App\Http\Requests\Api\V1\Teachers\Concerns\ValidatesTeacherInput;
 use App\Models\Teacher;
 use Illuminate\Foundation\Http\FormRequest;
+use App\Rules\EmailAvailable;
+use App\Rules\IdentityNumberAvailable;
 use Illuminate\Validation\Rule;
 
 class UpdateTeacherRequest extends FormRequest
@@ -42,6 +44,7 @@ class UpdateTeacherRequest extends FormRequest
                 'string',
                 'max:50',
                 Rule::unique('teachers', 'identity_number')->ignore($teacher?->id),
+                new IdentityNumberAvailable(['teachers' => $teacher?->id, 'users' => $teacher?->user_id]),
             ],
             'first_names' => ['sometimes', 'required', 'string', 'max:100'],
             'last_names' => ['sometimes', 'required', 'string', 'max:100'],
@@ -51,7 +54,7 @@ class UpdateTeacherRequest extends FormRequest
                 'string',
                 'email',
                 'max:255',
-                Rule::unique('users', 'email')->ignore($teacher?->user_id),
+                new EmailAvailable($teacher?->user_id),
                 $this->institutionalEmailDomainRule(),
             ],
         ];

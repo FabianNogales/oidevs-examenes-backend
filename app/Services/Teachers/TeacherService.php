@@ -2,6 +2,7 @@
 
 namespace App\Services\Teachers;
 
+use App\Services\Integrity\DependencyGuard;
 use App\Enums\RoleName;
 use App\Enums\UserStatus;
 use App\Models\AuditLog;
@@ -114,6 +115,13 @@ class TeacherService
             $teacher->loadMissing('user');
             $newStatus = $status instanceof UserStatus ? $status : UserStatus::from($status);
             $oldValues = $this->auditableValues($teacher);
+
+            if ($newStatus === UserStatus::INACTIVE && $teacher->status !== UserStatus::INACTIVE) {
+                $guard = app(DependencyGuard::class);
+                $guard->assertNone('al docente', [
+                    'ofertas de materia activas' => $guard->activeOfferings('teacher_id', $teacher->id),
+                ]);
+            }
 
             $teacher->forceFill([
                 'status' => $newStatus->value,

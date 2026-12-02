@@ -2,6 +2,7 @@
 
 namespace App\Services\CourseOfferings;
 
+use App\Services\Integrity\DependencyGuard;
 use App\Enums\RoleName;
 use App\Enums\UserStatus;
 use App\Models\AcademicTerm;
@@ -131,6 +132,11 @@ class CourseOfferingService
             }
             if ($offering->status === $status) {
                 return $this->find($id);
+            }
+            if ($status === 'INACTIVE') {
+                app(DependencyGuard::class)->assertNone('la oferta de materia', [
+                    'exámenes programados' => app(DependencyGuard::class)->upcomingExamsForOfferings([$offering->id]),
+                ]);
             }
             $old = $this->snapshot($offering);
             $write = function () use ($offering, $status, $request, $old, $id) {

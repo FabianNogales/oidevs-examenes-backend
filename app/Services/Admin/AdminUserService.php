@@ -7,15 +7,18 @@ use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Audit\AuditLogService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AdminUserService
 {
-    public const ACTIONS = ['USER_STATUS_CHANGED', 'USER_ROLE_ASSIGNED', 'USER_ROLE_REVOKED', 'STAFF_ACCOUNT_CREATED'];
+    public const ACTIONS = ['USER_STATUS_CHANGED', 'USER_ROLE_ASSIGNED', 'USER_ROLE_REVOKED', 'STAFF_ACCOUNT_CREATED',
+        'ADMINISTRATION_TRANSFERRED'];
+
+    public const SINGLE_ADMIN_MESSAGE = 'El rol de administrador solo puede tenerlo un usuario. Usa «Transferir administración».';
 
     public function __construct(private readonly AuditLogService $audit) {}
 
@@ -44,7 +47,8 @@ class AdminUserService
         return $this->mutate($target, $request, function (User $user) use ($status, $request) {
             if ($status === 'INACTIVE') {
                 abort_if($user->id === $request->user()->id, 409, 'No puedes desactivar tu propia cuenta.');
-                $this->preserveAdministrator($user);
+                abort_if($user->hasRole(RoleName::ADMINISTRADOR), 409,
+                    'La cuenta administradora no puede desactivarse. Transfiere la administración primero.');
             }
             if ($user->status !== $status) {
                 $before = ['status' => $user->status];
@@ -70,6 +74,9 @@ class AdminUserService
             abort_if($assign === $assigned, 409, $assign ? 'El rol ya está asignado.' : 'El rol no tiene una asignación activa.');
             if ($assign) {
                 abort_unless($role->status === 'ACTIVE', 422, 'El rol no está activo.');
+                if ($role->name === RoleName::ADMINISTRADOR->value) {
+                    $this->assertNoOtherAdministrator($user);
+                }
                 $profile = match ($role->name) {
                     'DOCENTE' => $user->teacher,
                     'ESTUDIANTE' => $user->student,
@@ -80,8 +87,7 @@ class AdminUserService
                     throw ValidationException::withMessages(['role_id' => 'Se necesita el perfil correspondiente activo. No se crean perfiles académicos al asignar roles.']);
                 }
             } elseif ($role->name === 'ADMINISTRADOR') {
-                abort_if($user->id === $request->user()->id, 409, 'No puedes retirar tu propio acceso administrativo.');
-                $this->preserveAdministrator($user);
+                abort(409, 'El rol de administrador no se retira. Usa «Transferir administración» para cambiar de administrador.');
             } elseif ($role->name === 'DOCENTE' && $user->teacher?->courseOfferings()->where('status', 'ACTIVE')->exists()) {
                 abort(409, 'El docente mantiene ofertas activas. Deben resolverse sus responsabilidades antes de retirar el rol.');
             }
@@ -123,13 +129,46 @@ class AdminUserService
         }, 3);
     }
 
-    private function preserveAdministrator(User $user): void
+    /**
+     * Hands the single administrator role to another active account in one transaction.
+     */
+    public function transferAdministration(User $target, string $password, Request $request): User
     {
-        if ($user->isActive() && $user->hasRole(RoleName::ADMINISTRADOR)) {
-            $others = User::whereKeyNot($user->id)->where('status', 'ACTIVE')->whereHas('activeRoles',
-                fn (Builder $roles) => $roles->where('name', 'ADMINISTRADOR'))->exists();
-            abort_unless($others, 409, 'Debe conservarse una cuenta administrativa activa.');
-        }
+        return $this->mutate($target, $request, function (User $user) use ($password, $request) {
+            $actor = User::whereKey($request->user()->id)->firstOrFail();
+            if (! Hash::check($password, $actor->password)) {
+                throw ValidationException::withMessages(['password' => 'La contraseña no es correcta.']);
+            }
+            abort_if($user->id === $actor->id, 409, 'Ya eres el administrador.');
+            abort_unless($user->isActive(), 409, 'Solo puedes transferir la administración a una cuenta activa.');
+            abort_if($user->student()->exists(), 409, 'La administración no puede transferirse a una cuenta de estudiante.');
+            $role = Role::where('name', RoleName::ADMINISTRADOR->value)->lockForUpdate()->firstOrFail();
+            $now = now();
+            DB::table('role_user')->where('role_id', $role->id)->where('user_id', $actor->id)
+                ->update(['status' => 'INACTIVE']);
+            $values = ['status' => 'ACTIVE', 'assigned_at' => $now, 'assigned_by' => $actor->id];
+            $pivot = DB::table('role_user')->where('role_id', $role->id)->where('user_id', $user->id)->first();
+            if ($pivot) {
+                DB::table('role_user')->where('id', $pivot->id)->update($values);
+            } else {
+                DB::table('role_user')->insert($values + ['user_id' => $user->id, 'role_id' => $role->id]);
+            }
+            $this->revoke($user);
+            $this->revoke($actor);
+            $this->audit->log($request, $actor->id, 'ADMINISTRATION_TRANSFERRED', 'User', $user->id,
+                ['role' => $role->name, 'assigned' => false, 'previous_administrator_id' => $actor->id],
+                ['role' => $role->name, 'assigned' => true, 'administrator_id' => $user->id]);
+
+            return $user;
+        });
+    }
+
+    private function assertNoOtherAdministrator(User $user): void
+    {
+        $others = DB::table('role_user')->join('roles', 'roles.id', '=', 'role_user.role_id')
+            ->where('roles.name', RoleName::ADMINISTRADOR->value)->where('role_user.status', 'ACTIVE')
+            ->where('role_user.user_id', '!=', $user->id)->exists();
+        abort_if($others, 409, self::SINGLE_ADMIN_MESSAGE);
     }
 
     private function revoke(User $user): void

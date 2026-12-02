@@ -113,6 +113,10 @@ class AcademicTermStatusTest extends TestCase
         $student = DB::table('students')->insertGetId(['user_id' => User::factory()->create()->id, 'sis_code' => '202600001',
             'identity_number' => '81000001', 'first_names' => 'Ana', 'last_names' => 'Rojas', 'career_id' => $career->id, 'status' => 'ACTIVE']);
         $enrollment = DB::table('enrollments')->insertGetId(['course_offering_id' => $offering, 'student_id' => $student, 'status' => 'ACTIVE', 'registered_by' => $this->admin->id]);
+        // An upcoming exam blocks the deactivation; once it has taken place the period can close.
+        $this->patchJson($this->endpoint(), ['status' => 'INACTIVE'])->assertStatus(409)
+            ->assertJsonPath('code', 'HAS_ACTIVE_DEPENDENCIES')->assertJsonPath('dependencies.0.count', 1);
+        DB::table('exams')->where('id', $exam)->update(['exam_date' => now('America/La_Paz')->subDay()->toDateString()]);
         $before = [];
         foreach (['subjects' => $subject->id, 'course_offerings' => $offering, 'exams' => $exam, 'enrollments' => $enrollment] as $table => $id) {
             $before[$table] = (array) DB::table($table)->find($id);

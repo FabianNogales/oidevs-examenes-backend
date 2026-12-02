@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\V1\Students;
 
 use App\Models\User;
 use App\Services\Auth\LoginUserResolver;
+use App\Rules\IdentityNumberAvailable;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -36,7 +37,7 @@ class StoreStudentRequest extends FormRequest
         // SIS y CI se exigen como strings para conservar sus ceros iniciales.
         return [
             'sis_code' => ['bail', 'required', 'string', 'max:255', 'unique:students,sis_code'],
-            'identity_number' => ['bail', 'required', 'string', 'max:255', 'regex:/\A[0-9]+\z/', 'unique:students,identity_number'],
+            'identity_number' => ['bail', 'required', 'string', 'max:255', 'regex:/\A[0-9]+\z/', 'unique:students,identity_number', new IdentityNumberAvailable],
             'first_names' => ['required', 'string', 'max:255'],
             'last_names' => ['required', 'string', 'max:255'],
             'email' => [

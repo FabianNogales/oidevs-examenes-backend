@@ -120,6 +120,13 @@ class ExamUpdateService
                             (string) $data['name']
                         );
 
+                        $duplicateName = Exam::where('course_offering_id', $exam->course_offering_id)->whereKeyNot($exam->id)
+                            ->where('status', '!=', 'CANCELLED')
+                            ->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $data['name']))])->exists();
+                        if ($duplicateName) {
+                            throw ValidationException::withMessages(['name' => 'Ya existe un examen con este nombre en esta materia.']);
+                        }
+
                         $old = $this->snapshot($exam, $existingPivotRoomIds);
                         $exam->fill(array_intersect_key($data, array_flip(self::FIELDS)));
 
