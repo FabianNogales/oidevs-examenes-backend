@@ -1,0 +1,52 @@
+name: WEBTIS PostgreSQL connectivity test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  connectivity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check DNS and TCP connectivity
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import socket
+
+          host = 'oidevs.tis.cs.umss.edu.bo'
+          address = '167.157.26.45'
+          port = 5432
+          timeout_seconds = 10
+
+          try:
+              records = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+              addresses = sorted({record[4][0] for record in records})
+              print(f'DNS: {host} -> {", ".join(addresses)}', flush=True)
+              dns_ok = address in addresses
+              if not dns_ok:
+                  print(f'DNS: la respuesta no incluye la IP confirmada {address}.', flush=True)
+          except socket.gaierror as error:
+              print(f'DNS: no se pudo resolver {host} ({error}).', flush=True)
+              dns_ok = False
+
+          target = f'{address}:{port}'
+          with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as connection:
+              connection.settimeout(timeout_seconds)
+              try:
+                  connection.connect((address, port))
+              except ConnectionRefusedError:
+                  print(f'TCP: conexión rechazada por {target}.')
+                  raise SystemExit(1)
+              except TimeoutError:
+                  print(f'TCP: timeout de {timeout_seconds} segundos al conectar con {target}.')
+                  raise SystemExit(1)
+              except OSError as error:
+                  print(f'TCP: error al conectar con {target} ({error}).')
+                  raise SystemExit(1)
+
+          print(f'TCP: conexión exitosa con {target}.')
+          raise SystemExit(0 if dns_ok else 1)
+          PY
